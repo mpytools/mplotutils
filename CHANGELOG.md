@@ -12,6 +12,9 @@
 
 ### Bug fixes
 
+- Place the 180° longitude label on the map boundary and label equivalent
+  longitudes only once in ``xticklabels`` ([#48](https://github.com/mpytools/mplotutils/issues/48)).
+
 ### Internal changes
 
 

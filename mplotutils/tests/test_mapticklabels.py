@@ -92,30 +92,22 @@ def test_xyticklabels_not_on_map():
             mpu.yticklabels([0, 45, 90], ax=ax, size=8)
 
 
-# TODO: https://github.com/mpytools/mplotutils/issues/48
-# def test_xticklabels_robinson_180():
+@pytest.mark.parametrize("ticks", [np.arange(-180, 181, 60), np.arange(0, 361, 60)])
+def test_xticklabels_robinson_180(ticks):
+    proj = ccrs.Robinson(central_longitude=180)
+    with subplots_context(subplot_kw=dict(projection=proj)) as (f, ax):
+        ax.set_global()
+        mpu.xticklabels(ticks, ax=ax, size=8)
 
-#     proj = ccrs.Robinson(central_longitude=180)
-#     with subplots_context(subplot_kw=dict(projection=proj)) as (f, ax):
-
-#         ax.set_global()
-
-#         # lon = np.arange(-180, 181, 60)
-#         lon = np.arange(0, 360, 60)
-
-
-#         mpu.xticklabels(lon, ax=ax, size=8)
-
-#         y_pos = -89.99
-
-#         # two elements are not added because they are beyond the map limits
-#         lon = lon[1:-1]
-#         for t, x_pos in zip(ax.texts, lon, strict=True):
-
-#             np.testing.assert_allclose((x_pos, y_pos), t.xy, atol=0.01)
-
-#         assert ax.texts[0].get_text() == "60°E"
-#         assert ax.texts[-1].get_text() == "60°W"
+        # The dateline crosses the middle of this map. It gets one label,
+        # aligned with the other ticks on the southern boundary.
+        labels = sorted(ax.texts, key=lambda t: t.xy[0])
+        assert [t.xy[0] for t in labels] == [-120, -60, 60, 120, 180]
+        assert labels[0].get_text() == "120°W"
+        assert labels[3].get_text() == "120°E"
+        assert labels[-1].get_text().startswith("180°")
+        assert labels[-1].xy[1] < -89
+        np.testing.assert_allclose(labels[-1].xy[1], labels[0].xy[1], atol=0.01)
 
 
 def test_determine_intersection():

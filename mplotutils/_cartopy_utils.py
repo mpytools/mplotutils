@@ -375,7 +375,8 @@ def xticklabels(
     Parameters
     ----------
     x_ticks : 1D array
-        Position of the x ticks.
+        Longitudes of the ticks in degrees. Equivalent longitudes (e.g. -180
+        and 180) get a single label.
     labelpad : float, optional
         Distance of labels to axes. Defaults to mpl.rcParams['axes.labelpad']
         which is usually 4.
@@ -404,11 +405,6 @@ def xticklabels(
 
     ax.figure.canvas.draw()
 
-    # proj = ccrs.PlateCarree()
-    # points = shapely.geometry.MultiPoint([shapely.geometry.Point(x, 0) for x in x_ticks])
-    # points = proj.project_geometry(points, proj)
-    # x_ticks = [x.x for x in points.geoms]
-
     labelpad, size, weight = _get_label_attr(labelpad, size, weight)
 
     boundary_pc = _get_boundary_platecarree(ax)
@@ -416,8 +412,10 @@ def xticklabels(
     # get the x_limit
     x_lim = boundary_pc.bounds[::2]
 
-    # remove all points not on map for labeling
-    x_label_points = [x for x in x_ticks if x_lim[0] <= x <= x_lim[1]]
+    # Use the same longitudes for -180..180 and 0..360 tick sequences.
+    wrapped = (float(x) % 360 for x in x_ticks)
+    longitudes = dict.fromkeys(x - 360 if x > 180 else x for x in wrapped)
+    x_label_points = [x for x in longitudes if x_lim[0] <= x <= x_lim[1]]
 
     if not x_label_points:
         msg = (
@@ -433,7 +431,14 @@ def xticklabels(
     for x in x_label_points:
         msg = LONGITUDE_FORMATTER(x)
 
-        y = _determine_intersection(boundary_pc, [x, -90], [x, 90])
+        if x == 180:
+            # A map spanning the dateline is split there in PlateCarree.
+            # Intersect away from that artificial edge, keeping the label
+            # in the original longitude coordinates.
+            shifted = _get_boundary_platecarree(ax, central_longitude=180)
+            y = _determine_intersection(shifted, [0, -90], [0, 90])
+        else:
+            y = _determine_intersection(boundary_pc, [x, -90], [x, 90])
         if y.size > 0:
             y = y[:, 1].min()
 
@@ -452,10 +457,10 @@ def xticklabels(
             )
 
 
-def _get_boundary_platecarree(ax):
+def _get_boundary_platecarree(ax, central_longitude=0):
     # get the bounding box of the map in lat/ lon coordinates
     # after ax._get_extent_geom
-    proj = ccrs.PlateCarree()
+    proj = ccrs.PlateCarree(central_longitude=central_longitude)
     boundary_poly = shapely.geometry.Polygon(ax.spines["geo"].get_path().vertices)
     eroded_boundary = boundary_poly.buffer(-ax.projection.threshold / 100)
     boundary_pc = proj.project_geometry(eroded_boundary, ax.projection)
